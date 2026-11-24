@@ -3,6 +3,15 @@ resource "google_storage_bucket" "bronze" {
   location                    = var.region
   force_destroy               = false
   uniform_bucket_level_access = true
+  lifecycle_rule {
+    condition {
+      age            = 365
+      matches_prefix = ["nhtsa_recalls/"]
+    }
+    action {
+      type = "Delete"
+    }
+  }
 }
 
 resource "google_bigquery_dataset" "silver" {
