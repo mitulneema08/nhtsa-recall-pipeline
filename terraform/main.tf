@@ -12,6 +12,15 @@ resource "google_storage_bucket" "bronze" {
       type = "Delete"
     }
   }
+  lifecycle_rule {
+    condition {
+      age            = 30
+      matches_prefix = ["nhtsa_flat/"]
+    }
+    action {
+      type = "Delete"
+    }
+  }
 }
 
 resource "google_bigquery_dataset" "silver" {

@@ -49,7 +49,7 @@ jobs:
           python-version: '3.12'
 
       - name: Python syntax check on DAG
-        run: python -m py_compile dags/nhtsa_ingestion.py
+        run: python -m py_compile dags/*.py
 
       - name: Install dbt
         run: pip install dbt-core==1.11.11 dbt-bigquery==1.12.0
