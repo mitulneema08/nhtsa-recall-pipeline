@@ -80,7 +80,8 @@ def nhtsa_recall_ingestion():
 
     run_dbt_models = BashOperator(
         task_id="run_dbt_models",
-        bash_command=f"cd {DBT_PROJECT_DIR} && dbt run",
+        # The flat-file models are rebuilt weekly by nhtsa_flat_ingestion, not daily.
+        bash_command=f"cd {DBT_PROJECT_DIR} && dbt run --exclude tag:flat_weekly",
     )
 
     @task

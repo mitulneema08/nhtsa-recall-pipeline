@@ -1,0 +1,63 @@
+version: 2
+
+seeds:
+  - name: model_family_map
+    description: >
+      Maps raw Ford model names (as cleaned in staging: trimmed, uppercase) to a model family and powertrain.
+      Scope: every Ford model name that occurs with a valid model year of 2015 or later in stg_complaints or
+      stg_recalls_flat (74 names, generated 2026-12-02, then hand-reviewed). Variants roll up to their base family
+      (e.g. 'F-150 LIGHTNING BEV' -> F-150 / BEV). The join is on make + model only, so a listed name maps the same
+      way in any model year. Names not listed here (including those seen only with unknown model year 9999) fall
+      back to model_family = model and powertrain = NULL in staging.
+      Powertrain is read from the model name only: base names (e.g. 'ESCAPE') default to ICE even though some
+      model years also had hybrid versions that NHTSA didn't name separately.
+    config:
+      tags: ['flat_weekly']
+      column_types:
+        make: string
+        model: string
+        model_family: string
+        powertrain: string
+    columns:
+      - name: make
+        description: "Vehicle make, cleaned the same way as staging (trimmed, uppercase). Currently always FORD."
+        data_tests:
+          - not_null
+      - name: model
+        description: "Raw model name, cleaned the same way as staging (trimmed, uppercase). Unique per make."
+        data_tests:
+          - not_null
+      - name: model_family
+        description: "Base vehicle family the model belongs to (e.g. F-150, SUPER DUTY, MUSTANG MACH-E)."
+        data_tests:
+          - not_null
+      - name: powertrain
+        description: "ICE, HYBRID, PHEV or BEV, as stated in the model name; UNKNOWN when it can't be told (e.g. ODYSSEY, likely an RV on a Ford chassis)."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['ICE', 'HYBRID', 'PHEV', 'BEV', 'UNKNOWN']
+
+  - name: oem_group_map
+    description: >
+      Maps vehicle makes to their current parent group (e.g. JEEP -> Stellantis, LINCOLN -> Ford Motor Company).
+      Scope: the top 100 makes by vehicle complaints combined with the top 100 makes by vehicle recall campaigns
+      (generated 2026-12-02). Defunct brands map to the group that owns the brand today, or to their own name
+      when there is no clear successor (e.g. SAAB, DAEWOO). Ownership history (e.g. Volvo under Ford until 2010)
+      is not modelled. Makes not listed here become 'OTHER' in staging.
+    config:
+      tags: ['flat_weekly']
+      column_types:
+        make: string
+        oem_group: string
+    columns:
+      - name: make
+        description: "Vehicle make, cleaned the same way as staging (trimmed, uppercase)."
+        data_tests:
+          - unique
+          - not_null
+      - name: oem_group
+        description: "Current parent group of the make, or the make's own name for independents."
+        data_tests:
+          - not_null

@@ -6,6 +6,9 @@ complaints: validate_dictionary -> download_to_bronze -> repack_gzip -> load_raw
 recalls:    validate_dictionary -> download_{pre,post}_2010 -> repack_{pre,post}_2010 -> load_raw_recalls_flat
             -> check_row_count
 
+When both groups pass, dbt_build_flat runs `dbt build --select tag:flat_weekly` (the seeds, stg_complaints,
+stg_recalls_flat and their tests). The daily nhtsa_recall_ingestion DAG excludes that tag from its dbt run.
+
 Bronze: gs://<bucket>/nhtsa_flat/{complaints,recalls}/<data_interval_end>/ holds the data dictionary, the
 original zip(s) and the gzip re-pack(s). Objects under nhtsa_flat/ expire after 30 days (Terraform).
 Silver: nhtsa_silver.raw_complaints and nhtsa_silver.raw_recalls_flat (all STRING, WRITE_TRUNCATE).
@@ -20,6 +23,7 @@ from datetime import datetime, timedelta
 
 import requests
 from airflow.decorators import dag, task
+from airflow.operators.bash import BashOperator
 from airflow.providers.google.cloud.hooks.bigquery import BigQueryHook
 from airflow.providers.google.cloud.hooks.gcs import GCSHook
 from airflow.providers.google.cloud.transfers.gcs_to_bigquery import GCSToBigQueryOperator
@@ -31,6 +35,7 @@ BUCKET_NAME = "nhtsa-recall-pipeline-bronze"
 PROJECT_ID = "nhtsa-recall-pipeline"
 GCP_CONN_ID = "google_cloud_default"
 BQ_LOCATION = "us-central1"
+DBT_PROJECT_DIR = "/opt/airflow/dbt_project"
 CHUNK_SIZE = 8 * 1024 * 1024
 # Snapshot folders are keyed on the run's data-interval end (the date the weekly run covers up to).
 SNAPSHOT = "{{ data_interval_end | ds }}"
@@ -215,7 +220,8 @@ def nhtsa_flat_ingestion():
             **FLAT_FILE_LOAD_KWARGS,
         )
         dictionary >> zip_object
-        repacked >> load >> check_row_count(table, [repacked])
+        complaints_checked = check_row_count(table, [repacked])
+        repacked >> load >> complaints_checked
 
     with TaskGroup("recalls"):
         table = f"{PROJECT_ID}.nhtsa_silver.raw_recalls_flat"
@@ -239,7 +245,15 @@ def nhtsa_flat_ingestion():
             dictionary >> zip_object
             repacked >> load
             repacks.append(repacked)
-        load >> check_row_count(table, repacks)
+        recalls_checked = check_row_count(table, repacks)
+        load >> recalls_checked
+
+    # Seeds, staging models and their tests for the flat files (everything tagged flat_weekly).
+    dbt_build_flat = BashOperator(
+        task_id="dbt_build_flat",
+        bash_command=f"cd {DBT_PROJECT_DIR} && dbt build --select tag:flat_weekly",
+    )
+    [complaints_checked, recalls_checked] >> dbt_build_flat
 
 
 nhtsa_flat_ingestion()

@@ -50,3 +50,268 @@ models:
         description: "dbt snapshot metadata — the date this specific version of the row became the current version."
       - name: snapshot_id
         description: "dbt snapshot metadata — a stable unique identifier for this specific version of the row."
+
+  - name: stg_complaints
+    description: >
+      Cleaned, typed NHTSA consumer complaints from the FLAT_CMPL flat file (source: raw_complaints), rebuilt
+      weekly. Table partitioned by month on received_date and clustered by make, model, model_year, component_top.
+
+
+      **Grain: one row per complaint x component.** complaint_id is unique, but a complaint that names several
+      components appears once per component. **Count complaints with COUNT(DISTINCT odi_number), never COUNT(*).**
+      (For complaints received before Dec 15, 2002, odi_number can also repeat across several vehicles owned by
+      the same complainant.)
+
+
+      Cleaning: make/model trimmed and uppercased, and 'UNKNOWN' when missing (24 complaints); model year 9999
+      -> NULL; dates before 1950 -> NULL; incident_date after received_date -> NULL; Y/N flags -> BOOL (blank ->
+      NULL); 0 or negative mileage, negative occurrences and 0 cylinders -> NULL. Caveat: for records before mid-2021, NHTSA filled blank Y/N flags with 'N', so FALSE can mean
+      "not reported". Dropped: VEHICLE_OPERATOR, dealer contact fields and the partial VIN.
+    columns:
+      - name: complaint_id
+        description: "NHTSA CMPLID: unique row key (complaint x component). Not stable across NHTSA reloads."
+        data_tests:
+          - unique
+          - not_null
+      - name: odi_number
+        description: "NHTSA ODI number identifying the complaint. Repeats once per component — use COUNT(DISTINCT odi_number) to count complaints."
+        data_tests:
+          - not_null
+      - name: manufacturer_name
+        description: "Manufacturer name as filed (e.g. 'Ford Motor Company')."
+      - name: make
+        description: "Vehicle/equipment make, trimmed and uppercased; 'UNKNOWN' when NHTSA recorded none."
+        data_tests:
+          - not_null
+      - name: model
+        description: "Vehicle/equipment model, trimmed and uppercased; 'UNKNOWN' when NHTSA recorded none."
+        data_tests:
+          - not_null
+      - name: model_year
+        description: "Model year; NULL when NHTSA recorded 9999 (unknown) or an invalid value."
+      - name: model_family
+        description: "Base model family from the model_family_map seed (Ford MY2015+ names); otherwise equal to model."
+      - name: powertrain
+        description: "ICE / HYBRID / PHEV / BEV / UNKNOWN from the model_family_map seed; NULL for models not in the seed."
+      - name: oem_group
+        description: "Current parent group of the make from the oem_group_map seed; 'OTHER' for makes not in the seed."
+        data_tests:
+          - not_null
+      - name: component
+        description: "Component path (e.g. 'POWER TRAIN:AUTOMATIC TRANSMISSION'), uppercased with spaces around ':' removed; 'UNKNOWN OR OTHER' when missing."
+        data_tests:
+          - not_null
+      - name: component_top
+        description: "Top-level component category: the text of component before the first ':'."
+        data_tests:
+          - not_null
+      - name: received_date
+        description: "Date NHTSA received the complaint (LDATE). Partition column."
+        data_tests:
+          - not_null
+      - name: incident_date
+        description: "Date of the incident (FAILDATE); NULL when missing, before 1950, or after received_date."
+      - name: added_date
+        description: "Date the complaint was added to the flat file (DATEA)."
+      - name: purchase_date
+        description: "Date the vehicle was purchased; NULL when missing or before 1950."
+      - name: manufacture_date
+        description: "Date of manufacture (mainly tires and child seats); NULL when missing or before 1950."
+      - name: is_crash
+        description: "Vehicle was involved in a crash. FALSE can mean 'not reported' for pre-2021 records."
+        data_tests:
+          - not_null
+      - name: is_fire
+        description: "Vehicle was involved in a fire. FALSE can mean 'not reported' for pre-2021 records."
+        data_tests:
+          - not_null
+      - name: injured_count
+        description: "Number of people injured (0 when none or not reported)."
+        data_tests:
+          - not_null
+      - name: death_count
+        description: "Number of fatalities (0 when none or not reported)."
+        data_tests:
+          - not_null
+      - name: is_police_reported
+        description: "Incident was reported to the police."
+      - name: has_medical_attention
+        description: "Medical attention was required."
+      - name: was_towed
+        description: "Vehicle was towed; NULL when not recorded."
+      - name: is_original_owner
+        description: "Complainant is the original owner; NULL when not recorded."
+      - name: has_anti_lock_brakes
+        description: "Vehicle has anti-lock brakes."
+      - name: has_cruise_control
+        description: "Vehicle has cruise control."
+      - name: is_original_equipment
+        description: "Failed part was original equipment."
+      - name: was_tire_repaired
+        description: "Defective tire was repaired (tire complaints)."
+      - name: mileage
+        description: "Vehicle mileage at failure; NULL when 0 (NHTSA's fill value for 'not reported') or negative (entry error)."
+      - name: occurrences
+        description: "Number of occurrences reported; NULL when negative (entry error)."
+      - name: vehicle_speed_mph
+        description: "Vehicle speed at the time of the incident. 0 is kept (stationary vehicle) but also covers 'not reported'."
+      - name: cylinder_count
+        description: "Number of engine cylinders; NULL when 0."
+      - name: drive_train
+        description: "Drive train type (AWD, 4WD, FWD, RWD)."
+      - name: fuel_system
+        description: "Fuel system code (FI = fuel injection, TB = turbo)."
+      - name: fuel_type
+        description: "Fuel type code (BF, CN, DS, GS, HE)."
+      - name: transmission_type
+        description: "Transmission type (AUTO, MAN)."
+      - name: tire_dot
+        description: "DOT tire identification number (tire complaints)."
+      - name: tire_size
+        description: "Tire size (tire complaints)."
+      - name: tire_location
+        description: "Location code of the failed tire."
+      - name: tire_failure_type
+        description: "Type of tire failure code (e.g. BLW = blowout, TSP = tread separation)."
+      - name: child_seat_type
+        description: "Child seat type code (child restraint complaints)."
+      - name: restraint_type
+        description: "Child seat installation system code (A = vehicle belt, B = LATCH)."
+      - name: consumer_city
+        description: "Complainant's city."
+      - name: consumer_state
+        description: "Complainant's state code."
+      - name: incident_state
+        description: "State where the incident happened (added by NHTSA in April 2026; sparse)."
+      - name: complaint_type
+        description: "Source of the complaint (e.g. IVOQ = NHTSA website, EVOQ = hotline)."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['IVOQ', 'EVOQ', 'LETR', 'VOQ', 'SVOQ', 'CAG', 'CON', 'RC', 'MVOQ', 'INS', 'MIVQ', 'RP', 'MAVQ', 'OTHE', 'DP', 'ND', 'EWR']
+              config:
+                severity: warn
+      - name: product_type
+        description: "Product type: V = vehicle, T = tire, E = equipment, C = child restraint."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['V', 'T', 'E', 'C']
+      - name: complaint_description
+        description: "Free-text description of the complaint (CDESCR). The largest column (~1.2 GB)."
+
+  - name: stg_recalls_flat
+    description: >
+      Cleaned, typed NHTSA recalls from the FLAT_RCL pre- and post-2010 flat files (source: raw_recalls_flat),
+      rebuilt weekly. Table clustered by make, model, campaign_number. Covers every make and all recall types,
+      including the variant Ford models (e.g. Mustang Mach-E, F-150 Lightning) that the API-based stg_recalls misses.
+
+
+      **Grain: one row per NHTSA recall record** (make x model x model year x component x part within a campaign).
+      record_id is unique; rows are not deduplicated because they can differ only in part numbers or manufacture
+      dates. **Count recalls with COUNT(DISTINCT campaign_number).**
+
+
+      Cleaning: make/model trimmed and uppercased; model year 9999 -> NULL; dates before 1950 -> NULL (future
+      owner-notification dates are kept as scheduled mailings); Yes/No flags -> BOOL; CONEQUENCE_DEFECT renamed
+      to consequence_summary.
+    columns:
+      - name: record_id
+        description: "NHTSA RECORD_ID: unique row key."
+        data_tests:
+          - unique
+          - not_null
+      - name: campaign_number
+        description: "NHTSA recall campaign number (e.g. 24V635000): year + type letter + 6-character sequence."
+        data_tests:
+          - not_null
+      - name: recall
+        description: "campaign_number without the block-of-1000 padding (e.g. 24V635), same convention as stg_recalls."
+      - name: make
+        description: "Vehicle/equipment make, trimmed and uppercased."
+        data_tests:
+          - not_null
+      - name: model
+        description: "Vehicle/equipment model, trimmed and uppercased."
+        data_tests:
+          - not_null
+      - name: model_year
+        description: "Model year; NULL when NHTSA recorded 9999 (unknown or not applicable, e.g. equipment)."
+      - name: model_family
+        description: "Base model family from the model_family_map seed (Ford MY2015+ names); otherwise equal to model."
+      - name: powertrain
+        description: "ICE / HYBRID / PHEV / BEV / UNKNOWN from the model_family_map seed; NULL for models not in the seed."
+      - name: oem_group
+        description: "Current parent group of the make from the oem_group_map seed; 'OTHER' for makes not in the seed."
+        data_tests:
+          - not_null
+      - name: mfr_campaign_number
+        description: "Manufacturer's own campaign number."
+      - name: component
+        description: "Component path, uppercased with spaces around ':' removed."
+        data_tests:
+          - not_null
+      - name: component_top
+        description: "Top-level component category: the text of component before the first ':'."
+        data_tests:
+          - not_null
+      - name: manufacturer_name
+        description: "Manufacturer that filed the Part 573 report, as filed (casing varies, e.g. 'Ford Motor Company' / 'FORD MOTOR COMPANY')."
+      - name: recall_type_code
+        description: "V = vehicle, E = equipment, T = tire, C = child restraint; I and X also occur (not in NHTSA's dictionary)."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['V', 'E', 'T', 'C', 'I', 'X']
+      - name: potentially_affected
+        description: "Potential number of units affected (0 on a few hundred records)."
+        data_tests:
+          - not_null
+      - name: influenced_by
+        description: "Who initiated the recall: MFR = manufacturer, ODI = NHTSA defects office, OVSC = NHTSA compliance office."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['MFR', 'ODI', 'OVSC']
+      - name: recalled_item_manufacturers
+        description: "Manufacturers of the recalled vehicles/equipment."
+      - name: report_received_date
+        description: "Date NHTSA received the Part 573 defect/noncompliance report."
+        data_tests:
+          - not_null
+      - name: owner_notification_date
+        description: "Date the manufacturer notified owners; can be in the future (scheduled). NULL when missing or before 1950."
+      - name: manufacture_begin_date
+        description: "Start of the affected manufacturing period; NULL when missing or before 1950."
+      - name: manufacture_end_date
+        description: "End of the affected manufacturing period; NULL when missing or before 1950."
+      - name: record_created_date
+        description: "Date the record was created (DATEA)."
+      - name: regulation_part_number
+        description: "Regulation part number (mostly NULL)."
+      - name: fmvss
+        description: "Federal Motor Vehicle Safety Standard number, for compliance recalls."
+      - name: defect_summary
+        description: "Summary of the defect."
+      - name: consequence_summary
+        description: "Summary of the consequence of the defect (NHTSA column CONEQUENCE_DEFECT)."
+      - name: corrective_action
+        description: "Summary of the remedy."
+      - name: notes
+        description: "Recall notes."
+      - name: recall_component_id
+        description: "NHTSA identifier for the recalled component."
+      - name: mfr_component_name
+        description: "Manufacturer-supplied component name."
+      - name: mfr_component_description
+        description: "Manufacturer-supplied component description."
+      - name: mfr_component_part_number
+        description: "Manufacturer-supplied component part number."
+      - name: is_do_not_drive
+        description: "NHTSA consumer advisory: do not drive the vehicle until repaired."
+        data_tests:
+          - not_null
+      - name: is_park_outside
+        description: "NHTSA consumer advisory: park outside until repaired (fire risk)."
+        data_tests:
+          - not_null

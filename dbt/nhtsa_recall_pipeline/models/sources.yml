@@ -6,3 +6,31 @@ sources:
     tables:
       - name: raw_recalls
         description: "Raw NHTSA recall data landed daily by Airflow via WRITE_TRUNCATE — reflects only the latest pull, no history on its own."
+
+      - name: raw_complaints
+        description: >
+          NHTSA consumer-complaints flat file (FLAT_CMPL), loaded weekly by the nhtsa_flat_ingestion DAG via
+          WRITE_TRUNCATE. All 51 columns are STRING, named as in NHTSA's CMPL.txt data dictionary; empty fields
+          load as NULL. One row per complaint per component (CMPLID is unique).
+        config:
+          tags: ['flat_weekly']
+        columns:
+          - name: CMPLID
+            description: "NHTSA's internal unique sequence number for the row."
+            data_tests:
+              - unique
+              - not_null
+
+      - name: raw_recalls_flat
+        description: >
+          NHTSA recalls flat files (FLAT_RCL_PRE_2010 + FLAT_RCL_POST_2010), loaded weekly by the
+          nhtsa_flat_ingestion DAG via WRITE_TRUNCATE in a single load job. All 29 columns are STRING, named as in
+          NHTSA's RCL.txt data dictionary; empty fields load as NULL. RECORD_ID is unique.
+        config:
+          tags: ['flat_weekly']
+        columns:
+          - name: RECORD_ID
+            description: "Running sequence number that uniquely identifies the record."
+            data_tests:
+              - unique
+              - not_null
