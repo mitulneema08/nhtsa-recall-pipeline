@@ -24,3 +24,9 @@ venv/
 # Airflow
 logs/
 synthetic_data/
+
+# Raw NHTSA flat-file downloads (profiling)
+data/raw/
+
+# Personal Claude Code instructions (not shared)
+CLAUDE.local.md
