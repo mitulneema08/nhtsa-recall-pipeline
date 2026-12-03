@@ -105,6 +105,10 @@ models:
         description: "Top-level component category: the text of component before the first ':'."
         data_tests:
           - not_null
+      - name: component_group
+        description: "Shared complaint/recall component group from the component_map seed (29 groups). A two-level override wins over the top level (ELECTRICAL SYSTEM:PROPULSION SYSTEM -> FUEL/PROPULSION SYSTEM); unmapped values become 'UNKNOWN OR OTHER'. Use this, not component_top, to compare complaints with recalls."
+        data_tests:
+          - not_null
       - name: received_date
         description: "Date NHTSA received the complaint (LDATE). Partition column."
         data_tests:
@@ -253,6 +257,10 @@ models:
           - not_null
       - name: component_top
         description: "Top-level component category: the text of component before the first ':'."
+        data_tests:
+          - not_null
+      - name: component_group
+        description: "Shared complaint/recall component group from the component_map seed (29 groups). A two-level override wins over the top level (ELECTRICAL SYSTEM:PROPULSION SYSTEM -> FUEL/PROPULSION SYSTEM); unmapped values become 'UNKNOWN OR OTHER'. Use this, not component_top, to compare complaints with recalls."
         data_tests:
           - not_null
       - name: manufacturer_name

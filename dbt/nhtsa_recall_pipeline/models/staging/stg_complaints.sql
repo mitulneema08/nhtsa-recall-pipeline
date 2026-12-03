@@ -90,6 +90,7 @@ select
     coalesce(og.oem_group, 'OTHER') as oem_group,
     c.component,
     {{ component_top('c.component') }} as component_top,
+    {{ component_group_from_maps() }} as component_group,
 
     c.received_date,
     -- An incident can't happen after NHTSA received the complaint about it.
@@ -139,3 +140,7 @@ left join {{ ref('model_family_map') }} as mf
     and c.model = mf.model
 left join {{ ref('oem_group_map') }} as og
     on c.make = og.make
+left join {{ ref('component_map') }} as level2_map
+    on {{ component_level2('c.component') }} = level2_map.component_path
+left join {{ ref('component_map') }} as top_map
+    on {{ component_top('c.component') }} = top_map.component_path

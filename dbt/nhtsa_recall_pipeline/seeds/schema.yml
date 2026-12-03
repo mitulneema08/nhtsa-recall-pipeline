@@ -65,3 +65,28 @@ seeds:
         description: "Current parent group of the make, or the make's own name for independents."
         data_tests:
           - not_null
+
+  - name: component_map
+    description: >
+      Maps complaint and recall component paths to a shared component_group (29 groups), so complaints can be
+      compared with recalls even though NHTSA names components differently in the two files (e.g. complaints'
+      'SERVICE BRAKES' vs recalls' 'SERVICE BRAKES, HYDRAULIC'). component_path is either a top-level component
+      (all 54 values seen in stg_complaints and stg_recalls_flat as of 2026-12-02) or a two-level override that
+      wins over the top level: 'ELECTRICAL SYSTEM:PROPULSION SYSTEM' (EV/hybrid propulsion in recalls) ->
+      FUEL/PROPULSION SYSTEM, matching the complaints' FUEL/PROPULSION SYSTEM category. Event categories
+      (FIRERELATED, ROLLOVER) and "not sure" answers map to UNKNOWN OR OTHER.
+    config:
+      tags: ['flat_weekly']
+      column_types:
+        component_path: string
+        component_group: string
+    columns:
+      - name: component_path
+        description: "Top-level component (text before the first ':') or a two-level 'TOP:SECOND' override."
+        data_tests:
+          - unique
+          - not_null
+      - name: component_group
+        description: "Shared component group used by the gold marts."
+        data_tests:
+          - not_null

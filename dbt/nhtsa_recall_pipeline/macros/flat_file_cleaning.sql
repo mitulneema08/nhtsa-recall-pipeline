@@ -39,3 +39,17 @@
 {% macro component_top(component_expression) -%}
     split({{ component_expression }}, ':')[offset(0)]
 {%- endmacro %}
+
+{# First two levels of a cleaned component path ('A:B:C' -> 'A:B'); NULL when the path has only one level. #}
+{% macro component_level2(component_expression) -%}
+    regexp_extract({{ component_expression }}, r'^[^:]+:[^:]+')
+{%- endmacro %}
+
+{#
+    Shared component group from the component_map seed: a two-level override (e.g.
+    'ELECTRICAL SYSTEM:PROPULSION SYSTEM') wins over the top-level mapping; unmapped values become
+    'UNKNOWN OR OTHER'. Expects the seed joined twice as `level2_map` and `top_map`.
+#}
+{% macro component_group_from_maps(level2_alias='level2_map', top_alias='top_map') -%}
+    coalesce({{ level2_alias }}.component_group, {{ top_alias }}.component_group, 'UNKNOWN OR OTHER')
+{%- endmacro %}

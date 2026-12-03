@@ -1,0 +1,260 @@
+version: 2
+
+models:
+  - name: mart_complaints_monthly
+    description: >
+      Monthly NHTSA complaint counts by OEM group, make, model family, powertrain, model year and component
+      (from stg_complaints). Partitioned by month on complaint_month, clustered by oem_group, make,
+      model_family, component_group.
+
+
+      **Grain:** oem_group x make x model_family x powertrain x model_year x component_top x component_group x
+      product_type x complaint_month.
+
+
+      **complaint_count and the crash/fire/injury/death counts are distinct complaints per row and are NOT
+      additive across components** — 22.7% of complaints name more than one component, so summing over
+      components double-counts them. Use **complaint_count_allocated** for totals: it splits each
+      complaint-vehicle equally across its rows and sums correctly across every dimension. (Summing over
+      months, makes and model years is fine for complaint_count apart from a few hundred edge cases.)
+    columns:
+      - name: complaint_month
+        description: "First day of the month NHTSA received the complaint. Partition column."
+        data_tests: [not_null]
+      - name: oem_group
+        description: "Current parent group of the make ('OTHER' when not in oem_group_map)."
+        data_tests: [not_null]
+      - name: make
+        description: "Vehicle/equipment make."
+        data_tests: [not_null]
+      - name: model_family
+        description: "Model family (from model_family_map for Ford MY2015+ names; otherwise the model)."
+        data_tests: [not_null]
+      - name: powertrain
+        description: "Powertrain from model_family_map; ICE means the name doesn't indicate an electrified variant. NULL outside the seed."
+      - name: model_year
+        description: "Model year; NULL when unknown."
+      - name: component_top
+        description: "Top-level component as filed in the complaint."
+        data_tests: [not_null]
+      - name: component_group
+        description: "Shared complaint/recall component group (component_map seed)."
+        data_tests: [not_null]
+      - name: product_type
+        description: "V = vehicle, T = tire, E = equipment, C = child restraint."
+      - name: complaint_count
+        description: "Distinct complaints (odi_number). Not additive across components."
+        data_tests: [not_null]
+      - name: complaint_count_allocated
+        description: "Complaints split equally across each complaint-vehicle's rows (fractional). Additive across all dimensions."
+        data_tests: [not_null]
+      - name: crash_complaint_count
+        description: "Distinct complaints involving a crash. Not additive across components."
+      - name: fire_complaint_count
+        description: "Distinct complaints involving a fire. Not additive across components."
+      - name: injury_complaint_count
+        description: "Distinct complaints reporting at least one injury. Not additive across components."
+      - name: death_complaint_count
+        description: "Distinct complaints reporting at least one death. Not additive across components."
+      - name: injured_people
+        description: "People injured (each complaint's largest reported count). Not additive across components."
+      - name: deaths
+        description: "Deaths (each complaint's largest reported count). Not additive across components."
+
+  - name: mart_recall_campaigns
+    description: >
+      One row per NHTSA recall campaign (all recall types, 1966 onward) from stg_recalls_flat, with the
+      makes, OEM groups, model families, model years and components it covers. List columns are '; '-joined
+      strings (Power BI-friendly). potentially_affected, influenced_by and the summary texts are
+      campaign-level values in NHTSA's data (checked by assert_campaign_attributes_constant).
+    columns:
+      - name: campaign_number
+        description: "NHTSA campaign number (e.g. 24V635000)."
+        data_tests: [unique, not_null]
+      - name: recall
+        description: "Campaign number without the block-of-1000 padding (e.g. 24V635)."
+      - name: recall_type_code
+        description: "V = vehicle, E = equipment, T = tire, C = child restraint (I and X also occur)."
+        data_tests: [not_null]
+      - name: first_report_date
+        description: "Date NHTSA received the Part 573 report."
+        data_tests: [not_null]
+      - name: report_year
+        description: "Year of first_report_date."
+      - name: first_owner_notification_date
+        description: "Earliest owner-notification date (can be in the future: scheduled mailings)."
+      - name: influenced_by
+        description: "Who initiated the recall: MFR, ODI or OVSC."
+      - name: is_nhtsa_influenced
+        description: "Recall initiated by NHTSA (ODI or OVSC) rather than the manufacturer."
+      - name: potentially_affected
+        description: "Potential number of units affected (campaign-level)."
+        data_tests: [not_null]
+      - name: manufacturer_names
+        description: "Filing manufacturer name(s)."
+      - name: makes
+        description: "Makes covered."
+      - name: make_count
+        description: "Number of makes covered."
+      - name: oem_groups
+        description: "OEM groups covered."
+      - name: primary_oem_group
+        description: "OEM group with the most recall records in the campaign (ties alphabetical)."
+        data_tests: [not_null]
+      - name: is_ford
+        description: "Campaign covers at least one Ford Motor Company make (FORD, LINCOLN, MERCURY)."
+        data_tests: [not_null]
+      - name: model_families
+        description: "Model families covered."
+      - name: model_family_count
+        description: "Number of model families covered."
+      - name: powertrains
+        description: "Powertrains covered (Ford MY2015+ seed only)."
+      - name: model_year_min
+        description: "Earliest known model year covered."
+      - name: model_year_max
+        description: "Latest known model year covered."
+      - name: component_groups
+        description: "Shared component groups covered."
+      - name: component_tops
+        description: "Top-level components covered, as filed."
+      - name: component_count
+        description: "Number of distinct component paths."
+      - name: is_do_not_drive
+        description: "NHTSA 'do not drive' advisory."
+      - name: is_park_outside
+        description: "NHTSA 'park outside' advisory."
+      - name: record_count
+        description: "Rows for this campaign in stg_recalls_flat."
+      - name: defect_summary
+        description: "Summary of the defect."
+      - name: consequence_summary
+        description: "Summary of the consequence."
+      - name: corrective_action
+        description: "Summary of the remedy."
+
+  - name: mart_complaint_to_recall
+    description: >
+      Links vehicle recalls to the complaint history behind them. **Grain:** one row per vehicle recall
+      campaign x make x model_family x model_year x component_group (recall_type_code 'V', known model year,
+      reported 1995 or later, since complaint data starts in 1995). Complaints link on make + model_family +
+      model_year + component_group.
+
+
+      **Caveats.** Links are not exclusive — a complaint matches every campaign with the same key — so never
+      sum complaint counts across campaigns. **days_first_complaint_to_recall is an upper bound** on how early
+      the defect was reported: there is no time limit on the look-back, and the earliest matching complaint
+      may concern a different problem in the same component group. complaints_12m_before_recall is the
+      tighter signal.
+    columns:
+      - name: campaign_number
+        description: "NHTSA campaign number."
+        data_tests: [not_null]
+      - name: recall
+        description: "Campaign number without padding."
+      - name: report_received_date
+        description: "Date NHTSA received the recall report."
+        data_tests: [not_null]
+      - name: oem_group
+        description: "OEM group of the make."
+        data_tests: [not_null]
+      - name: is_ford
+        description: "Make belongs to Ford Motor Company."
+      - name: make
+        description: "Vehicle make (part of the link key)."
+        data_tests: [not_null]
+      - name: model_family
+        description: "Model family (part of the link key)."
+        data_tests: [not_null]
+      - name: powertrains
+        description: "Powertrains of the recalled models in this family (Ford MY2015+ seed only)."
+      - name: model_year
+        description: "Model year (part of the link key)."
+        data_tests: [not_null]
+      - name: component_group
+        description: "Shared component group (part of the link key)."
+        data_tests: [not_null]
+      - name: has_model_match
+        description: "There is at least one complaint for this make + model_family + model_year, for any component and at any date."
+        data_tests: [not_null]
+      - name: has_prior_complaints
+        description: "There is at least one complaint with the full link key received before the recall report date."
+        data_tests: [not_null]
+      - name: complaints_before_recall
+        description: "Distinct linked complaints received before the report date (no time limit)."
+      - name: complaints_12m_before_recall
+        description: "Distinct linked complaints received in the 365 days before the report date."
+      - name: complaints_12m_after_recall
+        description: "Distinct linked complaints received in the 365 days from the report date."
+      - name: first_complaint_date
+        description: "Earliest linked complaint received before the report date."
+      - name: last_complaint_before_recall
+        description: "Latest linked complaint received before the report date."
+      - name: days_first_complaint_to_recall
+        description: "report_received_date - first_complaint_date. An UPPER BOUND: the earliest matching complaint may not concern the recalled defect."
+      - name: crash_complaints_before
+        description: "Linked complaints before the recall that involved a crash."
+      - name: fire_complaints_before
+        description: "Linked complaints before the recall that involved a fire."
+      - name: injury_complaints_before
+        description: "Linked complaints before the recall reporting an injury."
+      - name: death_complaints_before
+        description: "Linked complaints before the recall reporting a death."
+
+  - name: mart_oem_benchmark
+    description: >
+      Ford vs. industry benchmark. **Grain:** one row per oem_group x calendar_year (1995 to the current
+      year), vehicles only (complaints with product_type 'V', recalls with recall_type_code 'V'); every group
+      has a row for every year.
+
+
+      **No sales or vehicles-in-operation data is available**, so raw counts favour high-volume OEMs — compare
+      the shares and ratios (crash/fire/injury shares, nhtsa_influenced_share, days to recall, complaints per
+      campaign). industry_* columns are distinct counts across the whole industry, not sums of groups (4,343
+      campaigns span several makes; ~650 complaints span two OEM groups). Days-to-recall inherits the
+      upper-bound caveat from mart_complaint_to_recall.
+    columns:
+      - name: oem_group
+        description: "OEM group ('OTHER' for makes not in oem_group_map)."
+        data_tests: [not_null]
+      - name: is_ford
+        description: "oem_group is Ford Motor Company."
+      - name: calendar_year
+        description: "Year the complaint was received or the recall was reported."
+        data_tests: [not_null]
+      - name: complaint_count
+        description: "Distinct vehicle complaints received that year."
+      - name: crash_complaint_share
+        description: "Share of complaints involving a crash."
+      - name: fire_complaint_share
+        description: "Share of complaints involving a fire."
+      - name: injury_complaint_share
+        description: "Share of complaints reporting at least one injury."
+      - name: deaths
+        description: "Deaths reported in complaints (each complaint's largest count)."
+      - name: campaign_count
+        description: "Distinct vehicle recall campaigns reported that year that include this group."
+      - name: potentially_affected_units
+        description: "Sum of potentially affected units over those campaigns (each campaign once)."
+      - name: nhtsa_influenced_share
+        description: "Share of campaigns initiated by NHTSA (ODI/OVSC) rather than the manufacturer."
+      - name: do_not_drive_campaigns
+        description: "Campaigns with a 'do not drive' advisory."
+      - name: park_outside_campaigns
+        description: "Campaigns with a 'park outside' advisory."
+      - name: median_days_first_complaint_to_recall
+        description: "Median, over campaigns with prior complaints, of days from the earliest linked complaint to the recall (upper bound)."
+      - name: share_campaigns_with_prior_complaints
+        description: "Share of linked campaigns (1995+, known model year) with at least one prior complaint for the same key."
+      - name: complaints_per_campaign
+        description: "complaint_count / campaign_count for the year."
+      - name: industry_complaint_count
+        description: "Distinct vehicle complaints across all groups that year."
+      - name: industry_campaign_count
+        description: "Distinct vehicle campaigns across all groups that year."
+      - name: industry_potentially_affected_units
+        description: "Potentially affected units across distinct campaigns that year."
+      - name: share_of_industry_complaints
+        description: "complaint_count / industry_complaint_count."
+      - name: share_of_industry_campaigns
+        description: "campaign_count / industry_campaign_count."

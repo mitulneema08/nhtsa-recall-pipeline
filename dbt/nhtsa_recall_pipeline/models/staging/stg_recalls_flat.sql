@@ -70,6 +70,7 @@ select
     r.mfr_campaign_number,
     r.component,
     {{ component_top('r.component') }} as component_top,
+    {{ component_group_from_maps() }} as component_group,
     r.manufacturer_name,
     r.recall_type_code,
     r.potentially_affected,
@@ -99,3 +100,7 @@ left join {{ ref('model_family_map') }} as mf
     and r.model = mf.model
 left join {{ ref('oem_group_map') }} as og
     on r.make = og.make
+left join {{ ref('component_map') }} as level2_map
+    on {{ component_level2('r.component') }} = level2_map.component_path
+left join {{ ref('component_map') }} as top_map
+    on {{ component_top('r.component') }} = top_map.component_path
