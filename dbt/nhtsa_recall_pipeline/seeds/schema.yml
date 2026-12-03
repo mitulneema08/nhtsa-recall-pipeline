@@ -9,8 +9,12 @@ seeds:
       (e.g. 'F-150 LIGHTNING BEV' -> F-150 / BEV). The join is on make + model only, so a listed name maps the same
       way in any model year. Names not listed here (including those seen only with unknown model year 9999) fall
       back to model_family = model and powertrain = NULL in staging.
-      Powertrain is read from the model name only: base names (e.g. 'ESCAPE') default to ICE even though some
-      model years also had hybrid versions that NHTSA didn't name separately.
+
+
+      Powertrain is read from the model name only. **powertrain = ICE means "the name doesn't indicate an
+      electrified variant"**, not a confirmed internal-combustion vehicle: e.g. some 'ESCAPE' rows are hybrids
+      that NHTSA didn't name separately. Names whose base version is commonly electrified (MAVERICK, POLICE
+      INTERCEPTOR UTILIT) are UNKNOWN rather than ICE.
     config:
       tags: ['flat_weekly']
       column_types:
@@ -28,11 +32,11 @@ seeds:
         data_tests:
           - not_null
       - name: model_family
-        description: "Base vehicle family the model belongs to (e.g. F-150, SUPER DUTY, MUSTANG MACH-E)."
+        description: "Base vehicle family the model belongs to (e.g. F-150, SUPER DUTY, MUSTANG MACH-E); UNKNOWN when the name isn't a recognisable Ford vehicle line (e.g. ODYSSEY, likely an RV on a Ford chassis)."
         data_tests:
           - not_null
       - name: powertrain
-        description: "ICE, HYBRID, PHEV or BEV, as stated in the model name; UNKNOWN when it can't be told (e.g. ODYSSEY, likely an RV on a Ford chassis)."
+        description: "HYBRID, PHEV or BEV when the model name says so; ICE when the name doesn't indicate an electrified variant (not a confirmed combustion engine); UNKNOWN when the base version is commonly electrified (MAVERICK, POLICE INTERCEPTOR UTILIT) or the name isn't a vehicle line (ODYSSEY)."
         data_tests:
           - not_null
           - accepted_values:

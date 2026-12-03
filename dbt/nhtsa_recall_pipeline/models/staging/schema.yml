@@ -92,7 +92,7 @@ models:
       - name: model_family
         description: "Base model family from the model_family_map seed (Ford MY2015+ names); otherwise equal to model."
       - name: powertrain
-        description: "ICE / HYBRID / PHEV / BEV / UNKNOWN from the model_family_map seed; NULL for models not in the seed."
+        description: "HYBRID / PHEV / BEV / ICE / UNKNOWN from the model_family_map seed (ICE means the model name doesn't indicate an electrified variant, not a confirmed combustion engine); NULL for models not in the seed."
       - name: oem_group
         description: "Current parent group of the make from the oem_group_map seed; 'OTHER' for makes not in the seed."
         data_tests:
@@ -240,7 +240,7 @@ models:
       - name: model_family
         description: "Base model family from the model_family_map seed (Ford MY2015+ names); otherwise equal to model."
       - name: powertrain
-        description: "ICE / HYBRID / PHEV / BEV / UNKNOWN from the model_family_map seed; NULL for models not in the seed."
+        description: "HYBRID / PHEV / BEV / ICE / UNKNOWN from the model_family_map seed (ICE means the model name doesn't indicate an electrified variant, not a confirmed combustion engine); NULL for models not in the seed."
       - name: oem_group
         description: "Current parent group of the make from the oem_group_map seed; 'OTHER' for makes not in the seed."
         data_tests:
